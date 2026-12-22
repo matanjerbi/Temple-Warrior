@@ -1,11 +1,11 @@
 // The island: sky, sea, terrain, grass, ruins, burnt village, temple.
 import * as T from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { SUN, SUNV, FOG_FN, clamp, smooth, lerp, rng, noise, fbm, tex, time, stoneMat } from './common.js';
+import { LEVEL, SUN, SUNV, FOG_FN, clamp, smooth, lerp, rng, noise, fbm, tex, time, stoneMat } from './common.js';
 
-export const PATH = [[4, 96], [3, 80], [0, 66], [-9, 50], [-8, 36], [0, 22], [2, 8], [0, -8], [-2, -26], [0, -44], [0, -58]];
+export const PATH = LEVEL ? [[0, 100], [0, 62], [1, 30], [2.8, 8], [0, -20], [0, -100]] : [[4, 96], [3, 80], [0, 66], [-9, 50], [-8, 36], [0, 22], [2, 8], [0, -8], [-2, -26], [0, -44], [0, -58]];
 export const VILLAGE = { x: 0, z: 10, r: 19 }, SHRINE = { x: 0, z: 64, r: 8 }, TEMPLE = { x: 0, z: -74 };
-export const colliders = [], fires = [];
+export const colliders = [], fires = [], temple = { fires: [] };
 const N = 240, H = new Float32Array((N + 1) * (N + 1));
 function pathDist(x, z) {
   let b = 1e9; for (let i = 0; i < PATH.length - 1; i++) {
@@ -13,7 +13,13 @@ function pathDist(x, z) {
     const t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)); b = Math.min(b, Math.hypot(x - ax - dx * t, z - az - dz * t));
   } return b;
 }
+function passH(x, z) { // a strip of land between a mountain and the sea
+  const n = fbm(x * .03, z * .03, 1), u = x + 4 * Math.sin(z * .045) + n * 5; let h = 2.3 + fbm(x * .09, z * .09, 5) * .8;
+  h += smooth(-9, -20, u) * (14 + 11 * fbm(x * .05, z * .05, 3, 4) + Math.max(0, -u - 19) * .7) + fbm(x * .13, z * .13, 7) * 3 * smooth(-10, -16, u); h -= smooth(9, 19, u) * 5.5;
+  h += 3.6 * (1 - smooth(4, 14, Math.hypot(x + 1, z - 56))); return lerp(h, -9, smooth(106, 118, Math.max(Math.abs(z), Math.abs(x))));
+}
 function rawH(x, z) {
+  if (LEVEL) return passH(x, z);
   const pd = pathDist(x, z), r = Math.hypot(x * 1.05, z) + fbm(x * .022, z * .022, 1) * 34, e = (108 - r) / 100;
   if (e < -.02) return Math.max(-9, e * 34);
   let h = e < .22 ? e * 9 : 1.98 + (e - .22) * 5;
@@ -66,7 +72,7 @@ export function buildSky(renderer, scene) {
   renderer.setRenderTarget(rt); renderer.render(sc, new T.OrthographicCamera(-1, 1, 1, -1, 0, 1)); renderer.setRenderTarget(old);
   rt.texture.mapping = T.EquirectangularReflectionMapping; rt.texture.wrapS = T.RepeatWrapping;
   scene.background = rt.texture; const pm = new T.PMREMGenerator(renderer); scene.environment = pm.fromEquirectangular(rt.texture).texture; pm.dispose();
-  scene.environmentIntensity = .85; scene.fog = new T.FogExp2(0x000000, .0040); scene.fog.color.setRGB(.23, .215, .26);
+  scene.environmentIntensity = .85; scene.fog = new T.FogExp2(0x000000, LEVEL ? .0062 : .0040); LEVEL ? scene.fog.color.setRGB(.30, .27, .25) : scene.fog.color.setRGB(.23, .215, .26);
   return rt.texture;
 }
 
@@ -77,6 +83,26 @@ export function buildWorld(scene, skyTex, Q) {
     list.forEach((l, i) => { dummy.position.set(l.x, l.y ?? height(l.x, l.z) + (l.dy || 0), l.z); dummy.rotation.set(l.rx || 0, l.ry || 0, l.rz || 0); const s = l.s || 1; dummy.scale.set(s * (l.sx || 1), s * (l.sy || 1), s * (l.sz || 1)); dummy.updateMatrix(); m.setMatrixAt(i, dummy.matrix); });
     m.castShadow = sh; m.receiveShadow = true; m.computeBoundingSphere(); scene.add(m); return m;
   };
+  function buildPass() {
+    const st = stoneMat({ scale: .3, desat: .6, gain: 1.9, tint: 0xeadcc6, blocks: .32, moss: .4, ns: 1 }), wood = stoneMat({ scale: .8, desat: .8, gain: .6, tint: 0x8a745c, moss: 0, ns: 1.2 }), linen = new T.MeshStandardMaterial({ color: 0xb7a88c, roughness: .95, side: T.DoubleSide, normalMap: tex.rock_n, normalScale: new T.Vector2(.5, .5) });
+    // the old defensive wall, with a gate
+    for (const [a, b] of [[-15, .6], [5, 14]]) { const sh = new T.Shape(); sh.moveTo(a, -1.5); sh.lineTo(b, -1.5); for (let i = 20; i >= 0; i--) { const x = lerp(a, b, i / 20); sh.lineTo(x, 1.55 + noise(x * 1.7, 3) * .28 + noise(x * 5, 9) * .1); } const e = new T.ExtrudeGeometry(sh, { depth: 1.2, bevelSize: .05, bevelThickness: .05, bevelSegments: 1 }), m = new T.Mesh(e, st); m.position.set(0, 2.35, 7.4); m.castShadow = m.receiveShadow = true; scene.add(m); for (let x = a; x <= b; x += .6) put(x, 8, .8, 1.7); }
+    const rock = (() => { const q = new T.IcosahedronGeometry(1, 2); q.deleteAttribute('uv'); const p = q.attributes.position; for (let i = 0; i < p.count; i++) { const k = 1 + noise(p.getX(i) * 2, p.getY(i) * 2, p.getZ(i) * 2) * .35; p.setXYZ(i, p.getX(i) * k, p.getY(i) * k * .8, p.getZ(i) * k); } q.computeVertexNormals(); return q; })();
+    const rub = []; for (let i = 0; i < 170; i++) { const z = i < 60 ? 7 + (R() - .5) * 6 : (R() - .5) * 190, x = (R() - .5) * 20; if (i < 60 && x > .3 && x < 5) continue; rub.push({ x, z, s: .07 + R() * R() * .4, rx: R() * 3, ry: R() * 3 }); } inst(rock, st, rub);
+    // tents
+    const tent = new T.PlaneGeometry(1, 1, 18, 8); { const p = tent.attributes.position; for (let i = 0; i < p.count; i++) { const u = p.getX(i) * 2, v = p.getY(i) * 2, s = Math.abs(u); p.setXYZ(i, u * 1.45 * (1 + .12 * s * s), 1.95 * (1 - Math.pow(s, .82)) - .16 * (1 - v * v) * (1 - s) + noise(u * 3, v * 3) * .05, v * 1.8); } tent.computeVertexNormals(); }
+    const tl = [[-6, 80], [-3, 86], [6.5, 82], [7, 74], [-7.5, 72], [3, 91], [-5, -84], [3, -88], [8, -82], [-1, -95], [6, -96], [-7, -94]].map(([x, z], i) => ({ x, z, ry: (R() - .5) * .9 + (i % 3 ? 0 : 1.4), s: 1 + R() * .25 })); inst(tent, linen, tl); tl.forEach(t => put(t.x, t.z, 1.5, 2));
+    const pole = new T.CylinderGeometry(.045, .05, 2.2, 6); pole.translate(0, 1, 0); inst(pole, wood, tl.flatMap(t => [-1, 1].map(s => ({ x: t.x + Math.sin(t.ry) * 1.85 * s, z: t.z + Math.cos(t.ry) * 1.85 * s, s: t.s }))));
+    // spears standing in the ground, and shields leaning on them
+    const sp = new T.CylinderGeometry(.013, .016, 2.3, 6); sp.translate(0, 1.05, 0); const tipG = new T.ConeGeometry(.035, .24, 4); tipG.scale(1, 1, .4); tipG.translate(0, 2.3, 0); const iron = new T.MeshStandardMaterial({ color: 0xb0b0b4, metalness: 1, roughness: .35 }), sl = []; for (let i = 0; i < 34; i++) { const s = i < 22 ? 1 : 0, x = s ? (i % 2 ? 1 : -1) * (3 + R() * 4) : (R() - .5) * 14, z = s ? 66 + R() * 22 : -6 + R() * 14; if (x > .3 && x < 5.2 && !s) continue; sl.push({ x, z, rx: (R() - .5) * .3, rz: (R() - .5) * .3, dy: -.1 }); } inst(sp, wood, sl); inst(tipG, iron, sl);
+    const sd = new T.SphereGeometry(.62, 26, 8, 0, 6.3, 0, .75); sd.translate(0, -.45, 0); sd.rotateX(-1.25); inst(sd, new T.MeshStandardMaterial({ color: 0x7a4f22, metalness: .95, roughness: .42, side: T.DoubleSide }), sl.filter((_, i) => i % 3 == 0).map(s => ({ x: s.x, z: s.z + .2, dy: .42, ry: 0 })));
+    for (const [x, z, s] of [[1, 78, .62], [-4, 75, .5], [3.5, 87, .5], [-6, 14, .5], [7.5, 13, .5], [0, -86, .8], [-5, -90, .8], [6, -90, .8]]) { fires.push({ x, z, y: height(x, z), s }); put(x, z, .5, .5); }
+    inst((() => { const b = new T.CylinderGeometry(.06, .07, .9, 6); b.rotateZ(1.45); return b; })(), wood, fires.flatMap(f => [0, 1, 2, 3].map(i => ({ x: f.x, z: f.z, dy: .1, ry: i * .8 }))));
+    // the fleet on the horizon
+    const hull = new T.CylinderGeometry(1.5, .7, 1, 14, 1, false, 0, Math.PI * 2); { const p = hull.attributes.position; for (let i = 0; i < p.count; i++) { const z = p.getZ(i) / 1.5; p.setZ(i, z * 13); p.setY(i, p.getY(i) * 1.6 + Math.pow(Math.abs(z), 4) * 2.6); p.setX(i, p.getX(i) * 1.1); } hull.computeVertexNormals(); }
+    const sail = new T.PlaneGeometry(9, 6.5, 8, 6); { const p = sail.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, 1.4 * (1 - (p.getX(i) / 4.5) ** 2) * (1 - (p.getY(i) / 4) ** 2)); sail.translate(0, 6.5, 0); sail.computeVertexNormals(); } const mast = new T.CylinderGeometry(.12, .16, 11, 6); mast.translate(0, 5, 0);
+    const sh = []; for (let i = 0; i < 26; i++) sh.push({ x: 75 + R() * 190, z: -210 + R() * 230, y: .3, ry: .5 + (R() - .5) * .7, s: 1 }); inst(hull, wood, sh, false); inst(mast, wood, sh, false); inst(sail, new T.MeshStandardMaterial({ color: 0x9c8a6c, roughness: 1, side: T.DoubleSide }), sh, false);
+  }
   // ---- terrain
   const g = new T.PlaneGeometry(N, N, N, N); g.rotateX(-Math.PI / 2); const P = g.attributes.position, sp = new Float32Array(P.count * 4), hd = new Uint16Array(P.count * 4);
   for (let k = 0; k < P.count; k++) {
@@ -181,11 +207,12 @@ export function buildWorld(scene, skyTex, Q) {
   // rocks
   for (let v = 0; v < 3; v++) {
     const l = []; for (let i = 0, t = 0; i < 62 && t < 3000; t++) {
-      const x = (R() - .5) * 215, z = (R() - .5) * 215, h = height(x, z), pd = pathDist(x, z); if (h < -1.6 || pd < 5 || Math.hypot(x, z - 10) < 22 || Math.hypot(x, z + 76) < 24) continue;
+      const x = (R() - .5) * 215, z = (R() - .5) * 215, h = height(x, z), pd = pathDist(x, z); if (h < -1.6 || pd < 5 || (LEVEL ? pd < 8.5 || slope(x, z) > .8 || h > 9 : Math.hypot(x, z - 10) < 22 || Math.hypot(x, z + 76) < 24)) continue;
       const s = h < 1.2 ? .5 + R() * 1.9 : .35 + R() * R() * 3.6; l.push({ x, z, s, dy: -.18 * s, ry: R() * 6, rx: R() * .5, sy: .8 + R() * .5 }); if (s > .6) put(x, z, s * .95); i++;
     }
     inst(rockGeo(v * 7.3 + 2), rockM, l);
   }
+  if (LEVEL) { buildPass(); return { hTex }; }
   { // sea stacks and shrine boulders
     const l = [[-34, 104, 7, 2.1], [-41, 112, 4, 1.7], [38, 108, 9, 2.3], [52, 98, 5, 1.8], [-95, 70, 10, 2], [-13, 70, 2.1, 1], [12, 71, 2.6, 1.1], [14, 60, 1.7, 1.2]].map(([x, z, s, sy], i) => ({ x, z, s, sy, dy: -.3 * s, ry: i * 2.1 })); l.forEach(q => put(q.x, q.z, q.s * .95)); inst(rockGeo(31, 9), rockM, l);
   }
@@ -205,8 +232,8 @@ export function buildWorld(scene, skyTex, Q) {
   { const sh = new T.Shape(); sh.moveTo(-10.4, 0); sh.lineTo(-.6, 3.5); sh.lineTo(.4, 3.1); sh.lineTo(1.5, 3.2); sh.lineTo(6.4, 1.5); sh.lineTo(7, .9); sh.lineTo(10.4, 0); const e = new T.ExtrudeGeometry(sh, { depth: 1.3, bevelSize: .06, bevelThickness: .06, bevelSegments: 1 }); mesh(e, marble, 0, top + 1.37, tz + D2 - .65); }
   mesh(slab(12, 7.6, .9), ashlar, 0, fl + 3.8, tz - 6); mesh(slab(.9, 7.6, 14), ashlar, -5.8, fl + 3.8, tz + 1); mesh(slab(.9, 7.6, 14), ashlar, 5.8, fl + 3.8, tz + 1);
   mesh(slab(4.2, 7.6, .9), ashlar, -3.9, fl + 3.8, tz + 8); mesh(slab(4.2, 7.6, .9), ashlar, 3.9, fl + 3.8, tz + 8); mesh(slab(3.6, 1.8, .9), ashlar, 0, fl + 6.7, tz + 8);
-  mesh(slab(3.6, 5.9, .4), new T.MeshStandardMaterial({ color: 0x3a2412, metalness: .85, roughness: .5 }), 0, fl + 2.95, tz + 7.9);
-  for (let i = -6; i <= 6; i++) { put(i, tz + 8, .7, 8); put(i, tz - 6, .7, 8); } for (let i = -6; i < 8; i++) { put(-6, tz + i, .8, 8); put(6, tz + i, .8, 8); }
+  temple.door = mesh(slab(3.6, 5.9, .4), new T.MeshStandardMaterial({ color: 0x3a2412, metalness: .85, roughness: .5 }), 0, fl + 2.95, tz + 7.9);
+  for (let i = -6; i <= 6; i++) { put(i, tz + 8, .7, 8); if (Math.abs(i) < 2) colliders.at(-1).door = true; put(i, tz - 6, .7, 8); } for (let i = -6; i < 8; i++) { put(-6, tz + i, .8, 8); put(6, tz + i, .8, 8); }
   inst(column(5.6, .62, 0, 1), marble, tc); if (ca.length) inst(column(5.6, .62, 0, 3), marble, ca); inst(column(5.6, .62, .55, 4), marble, cb); inst(column(5.6, .62, .27, 9), marble, cc); inst(column(1.5, .55, .93, 5), marble, drums);
   // altar
   mesh(slab(2.4, .3, 1.5), ashlar, SHRINE.x, 3.02, SHRINE.z); mesh(slab(1.8, .75, 1), marble, SHRINE.x, 3.5, SHRINE.z); put(SHRINE.x, SHRINE.z, 1.05);
@@ -231,6 +258,9 @@ export function buildWorld(scene, skyTex, Q) {
   { // village well-altar with the sacred brazier
     const bz = new T.LatheGeometry([[0, .7], [.42, .72], [.62, .98], [.58, 1.0], [.36, .8], [0, .78]].map(p => new T.Vector2(...p)), 28); const br = new T.MeshStandardMaterial({ color: 0x7a4a20, metalness: .9, roughness: .42, side: T.DoubleSide });
     mesh(new T.CylinderGeometry(1.5, 1.6, .5, 24), ashlar, 0, 5.8, 10); mesh(new T.CylinderGeometry(.3, .42, .75, 16), marble, 0, 6.4, 10); mesh(bz, br, 0, 6, 10); put(0, 10, 1.65); addFire(0, 10, .95, false, 6.85);
+    // inside the temple: three unlit braziers before the goddess
+    for (const [x, z] of [[-3.7, -70.2], [3.7, -70.2], [0, -75.2]]) { mesh(new T.CylinderGeometry(.24, .34, .5, 16), marble, x, 19.5, z); mesh(bz, br, x, 19.05, z); put(x, z, .62, 1); addFire(x, z, 0, false, 19.9); temple.fires.push(fires.at(-1)); }
+    mesh(slab(3.4, .7, 1.7), marble, 0, 19.6, -78.6); put(-1.1, -78.7, .95, 8); put(0, -78.7, .95, 8); put(1.1, -78.7, .95, 8);
     const post = []; for (const [x, z] of [[-5, 27], [5, 27], [-4.5, -6], [4.5, -6], [-4, 73], [4, 73], [-6, -55], [6, -55]]) { post.push({ x, z }); put(x, z, .3); addFire(x, z, .5, false, height(x, z) + 1.95); }
     const pg = new T.LatheGeometry([[.22, 0], [.2, .08], [.06, .16], [.05, 1.6], [.2, 1.72], [.27, 1.95], [.23, 1.95], [0, 1.78]].map(p => new T.Vector2(...p)), 14); inst(pg, br, post);
     const pot = new T.LatheGeometry([[0, 0], [.14, 0], [.3, .35], [.27, .62], [.12, .78], [.17, .88]].map(p => new T.Vector2(...p)), 18), pl = []; for (let i = 0; i < 22; i++) { const a = R() * 6.28, r = 9 + R() * 8; pl.push({ x: Math.cos(a) * r, z: 10 + Math.sin(a) * r, s: .7 + R() * .8, rx: R() < .35 ? 1.5 : 0, ry: R() * 6, dy: .02 }); } inst(pot, new T.MeshStandardMaterial({ color: 0x7c4128, roughness: .8, side: T.DoubleSide }), pl);

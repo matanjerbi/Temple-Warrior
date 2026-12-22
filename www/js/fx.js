@@ -32,6 +32,8 @@ export function makeFires(scene, fires) {
       void main(){vec2 p=u;float w=fb(vec2(p.x*3.+s,p.y*2.2-t*1.9));p.x+=(w-.5)*.55*p.y;float x=abs(p.x-.5)*2.;float sh=1.-x/(.62*pow(1.-p.y,.6)+.02);float f=fb(vec2(p.x*5.+s,p.y*3.-t*2.8));float k=clamp(sh,0.,1.)*1.5-p.y*.75+f*1.1-.62;k*=smoothstep(0.,.07,p.y);float a=smoothstep(0.,.55,k);if(a<.01)discard;
       vec3 c=mix(vec3(1.4,.16,.02),vec3(3.6,1.35,.28),smoothstep(.1,.65,k));c=mix(c,vec3(5.,3.2,1.3),smoothstep(.65,1.2,k));gl_FragColor=vec4(c*a,a);}` }));
   m.frustumCulled = false; m.renderOrder = 4; scene.add(m);
+  // change a small fire's size at runtime (0 = unlit)
+  let k = 0; const idx = fires.map(f => { const i = k; k += f.big ? 4 : 1; return i; }); return (f, s) => { f.s = s; const at = g.attributes.off; at.setW(idx[fires.indexOf(f)], s * 1.1); at.needsUpdate = true; };
 }
 export class Trail {
   constructor(scene, n = 16) {

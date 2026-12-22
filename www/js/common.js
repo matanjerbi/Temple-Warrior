@@ -1,6 +1,10 @@
 // Shared helpers: noise, atmospheric fog, texture loading and the triplanar stone material.
 import * as T from 'three';
-export const SUN = new T.Vector3(-0.62, 0.27, -0.74).normalize();
+// Which map to build. Progress decides it; changing map reloads the page.
+export const store = { get(k) { try { return localStorage.getItem('tw_' + k); } catch { return null; } }, set(k, v) { try { localStorage.setItem('tw_' + k, v); } catch { } } };
+export const levelOf = cp => cp == 3 || cp == 4 ? 1 : 0;
+export const LEVEL = levelOf(+store.get('cp') || 0);
+export const SUN = (LEVEL ? new T.Vector3(.50, .33, -.80) : new T.Vector3(-0.62, 0.27, -0.74)).normalize();
 export const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 export const smooth = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x); };
 export const lerp = (a, b, t) => a + (b - a) * t;
