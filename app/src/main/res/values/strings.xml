@@ -1,4 +1,5 @@
 <resources>
+    <color name="icon_bg">#2A100E</color>
     <string name="app_name">Temple Warrior</string>
     <style name="Game" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@android:color/black</item>
