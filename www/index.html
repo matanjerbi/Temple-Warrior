@@ -12,11 +12,13 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}button{font:i
 button:focus-visible{outline:2px solid var(--gold);outline-offset:3px}[hidden]{display:none!important}.lay{position:fixed;inset:0;pointer-events:none}
 #hud{transition:opacity .4s}#hud.off{opacity:0;visibility:hidden}
 #bars{position:absolute;top:14px;right:16px;width:min(38vw,240px)}.bar{height:9px;background:#0009;border:1px solid #f1e6d255;margin-bottom:5px;transform:skewX(-14deg);overflow:hidden}.bar i{display:block;height:100%;width:100%;transform-origin:right}.hp i{background:linear-gradient(#d4584a,#8c211b)}.st{height:5px;width:78%}.st i{background:#d8c48e}.fu{height:5px;width:60%}.fu i{background:#ff8a2e}
-#goal{position:absolute;top:12px;left:62px;max-width:min(46vw,320px);text-align:left;font-size:14px;line-height:1.35;text-shadow:0 1px 4px #000,0 0 10px #000}#goal b{display:block;color:var(--gold);font:700 15px Frank,serif}
+#goal{pointer-events:auto;position:absolute;top:12px;left:108px;max-width:min(46vw,320px);text-align:left;font-size:14px;line-height:1.35;text-shadow:0 1px 4px #000,0 0 10px #000}#goal b{display:block;color:var(--gold);font:700 15px Frank,serif}
 #pal{position:absolute;top:58px;right:16px;font-size:13px;width:min(30vw,170px);text-shadow:0 1px 3px #000}#pal .bar{height:6px}#pal i{background:#a9a0d8}
 #boss{position:absolute;left:50%;bottom:19px;width:min(44vw,420px);transform:translateX(-50%);text-align:center;font:700 16px Frank,serif;text-shadow:0 1px 5px #000}
 #mark{position:absolute;top:0;left:0;width:0;height:0;font-size:12px;text-shadow:0 1px 4px #000}#mark::before{content:"";position:absolute;width:12px;height:12px;left:-6px;top:-6px;border:2px solid var(--gold);transform:rotate(45deg);box-shadow:0 0 8px #000}#mark span{position:absolute;top:12px;left:-30px;width:60px;text-align:center}
 #pause{position:absolute;top:8px;left:8px;width:44px;height:44px;pointer-events:auto}#pause::before{content:"";position:absolute;inset:13px 15px;border:solid var(--ivory);border-width:0 4px;filter:drop-shadow(0 1px 3px #000)}
+#ask{position:absolute;top:8px;left:54px;width:44px;height:44px;pointer-events:auto;font:700 24px Heebo,sans-serif;text-shadow:0 1px 4px #000}#ask::before{content:"";position:absolute;inset:7px;border:2px solid var(--ivory);border-radius:50%;opacity:.75}
+#help{pointer-events:auto;overflow-y:auto;touch-action:pan-y;background:#0b0807f2;padding:20px clamp(20px,6vw,80px) 28px}#help>*{max-width:980px;margin-inline:auto}#help h2{font:700 19px Frank,serif;color:var(--gold);margin:20px auto 6px}#hG{margin-top:0!important}#hT{font:700 clamp(24px,6vmin,34px)/1.2 Frank,serif;margin:0 auto 4px}#hM{margin:0 auto}#hC{list-style:none;padding:0;margin:8px auto 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:12px 26px}#hC li{display:flex;gap:12px}#hC i{flex:none;width:44px;height:44px;border:2px solid #f1e6d266;border-radius:50%;display:grid;place-items:center}#hC svg{width:54%;fill:none;stroke:var(--ivory);stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}#hC b{display:block}#hC span{font-size:15px;opacity:.85}#hL p{margin:3px 0}#hL p b{color:var(--gold)}#hX{position:sticky;top:0;float:left;font:700 18px Frank,serif;background:var(--gold);color:#1a100a;padding:9px 22px;min-height:44px}
 #tip{position:absolute;left:50%;top:58px;transform:translateX(-50%);background:#0d0a08c4;padding:8px 18px;border-inline:2px solid var(--gold);max-width:84vw;text-align:center;transition:opacity .3s}
 #joy{position:absolute;width:116px;height:116px;border-radius:50%;border:2px solid #f1e6d24d;background:#0003;transform:translate(-50%,-50%);left:96px;bottom:-22px}#joy i{position:absolute;width:50px;height:50px;left:31px;top:31px;border-radius:50%;background:#f1e6d280}
 .b{position:absolute;border-radius:50%;background:#120d0a8c;border:2px solid #f1e6d266;pointer-events:auto;display:grid;place-items:center}.b svg{width:54%;height:54%;fill:none;stroke:var(--ivory);stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}.b.on{background:#d9a86099;border-color:#fff}.b.no{opacity:.35}
@@ -36,7 +38,7 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:3px}[hidden]{d
 <div id="hud" class="lay off">
  <div id="bars"><div class="bar hp"><i></i></div><div class="bar st"><i></i></div><div class="bar fu" hidden><i></i></div></div>
  <div id="pal" hidden>תיאונואה<div class="bar"><i></i></div></div>
- <div id="goal"><b></b><span></span></div><button id="pause" aria-label="השהיה"></button><div id="mark" hidden><span></span></div>
+ <div id="goal"><b></b><span></span></div><button id="pause" aria-label="השהיה"></button><button id="ask" aria-label="הנחיות">?</button><div id="mark" hidden><span></span></div>
  <div id="tip" hidden></div><div id="boss" hidden><span></span><div class="bar hp"><i></i></div></div>
  <div id="joy"><i></i></div>
  <button class="b" id="bA" aria-label="מכה מהירה"><svg viewBox="0 0 24 24"><path d="M20 4 9 15M20 4l-1 5-9 9-3-3 9-9zM5 13l6 6M8 16l-4 4"/></svg></button>
@@ -49,6 +51,7 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:3px}[hidden]{d
 <div id="ban" class="lay"><b></b><span></span></div>
 <div id="dlg" class="lay" hidden><div><b></b><p></p><div class="ops"></div><small>הקש להמשך</small></div></div>
 <div id="menu" class="lay" hidden><h1>חסר השם</h1><p>פרק ראשון: האי החרב</p><button class="go" id="mGo">התחל</button><button class="go alt" id="mCo" hidden>המשך</button><div class="set" id="mQ"><button data-q="low">חלק</button><button data-q="med">מאוזן</button><button data-q="high">מרבי</button><button id="mS">צליל</button></div><p id="how"></p></div>
+<div id="help" class="lay" hidden><button id="hX">חזור למשחק</button><h2 id="hG"></h2><p id="hT"></p><p id="hM"></p><h2>שליטה</h2><p id="hW"></p><ul id="hC"></ul><section id="hL"><h2>מה נאמר עד עכשיו</h2><div></div></section></div>
 <div id="load" class="lay"><b>חסר השם</b><div><i></i></div><span>טוען את האי</span></div>
 <script type="module" src="js/main.js"></script>
 </body></html>

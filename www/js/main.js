@@ -2,7 +2,7 @@
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { loadTex, tex, manager, time, SUN, clamp, damp, lerp, angDiff, smooth } from './common.js';
-import { buildSky, buildWorld, height, slope, colliders, fires, grassPush, SHRINE, VILLAGE } from './world.js';
+import { buildSky, buildWorld, height, floorAt, slope, colliders, fires, grassPush, SHRINE, VILLAGE } from './world.js';
 import { Post } from './post.js';
 import { Particles, makeFires, Trail } from './fx.js';
 import { makeHero, makePriestess, makeShade, makeClips, makeSword } from './chars.js';
@@ -31,7 +31,7 @@ function near(x, z, f) { for (let i = -4; i <= 4; i += 4) for (let j = -4; j <= 
 function buildGrid() { for (const c of colliders) { const n = Math.ceil(c.r / 4); for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) { if (n > 1 || (!i && !j)) { const k = key(Math.floor(c.x) + i * 4, Math.floor(c.z) + j * 4); (grid.get(k) || grid.set(k, []).get(k)).push(c); } } } }
 function move(p, dx, dz, r) {
   let x = p.x + dx, z = p.z + dz; near(x, z, c => { const ex = x - c.x, ez = z - c.z, d = Math.hypot(ex, ez), m = c.r + r; if (d < m) { const k = m / (d || .01); x = c.x + ex * k; z = c.z + ez * k; } });
-  const h0 = height(p.x, p.z); const ok = (a, b) => { const h = height(a, b), l = Math.hypot(a - p.x, b - p.z); return h > -.55 && !(h - h0 > l * 1.15 + .02) && Math.hypot(a, b) < 112; };
+  const h0 = height(p.x, p.z); const ok = (a, b) => { const h = height(a, b), l = Math.hypot(a - p.x, b - p.z); return h > -.55 && !(h - h0 > l * 1.15 + .02 && !(h - h0 < .5 && floorAt(a, b) >= h - .01)) && Math.hypot(a, b) < 112; };
   if (ok(x, z)) { p.x = x; p.z = z; } else if (ok(x, p.z)) p.x = x; else if (ok(p.x, z)) p.z = z; p.y = damp(p.y, height(p.x, p.z), 18, .016);
 }
 
@@ -88,7 +88,7 @@ function hurtP(d, e) {
     if (P.blockT < .28) { sfx('parry'); sparks(sp, 34, 6, [4, 3, 1.6]); e.st = 'stagger'; e.tm = 0; e.an.once('hit-knockback', 1, 0, .9, .05); e.kb = 3; e.kd = dir.clone().negate(); hitStop(.38, .16); P.counter = 1.6; P.fury = Math.min(100, P.fury + 18); ui.tip('הדיפה מושלמת! מכת הנגד שלך כפולה', 1400); return; }
     P.st -= d * 1.5; sfx('block'); sparks(sp, 14, 4); P.kb = 2.4; P.kd = dir; G.shake = .15; if (P.st > 0) return; P.st = 0; P.state = 'stun'; P.tm = 0; hero.an.once('hit-knockback', 1, 0, .95, .06); return;
   }
-  P.hp -= d; G.hurt = 1; G.shake = .32; sfx('hurt'); P.kb = d > 20 ? 6 : 3; P.kd = dir; sparks(V(P.pos.x, P.pos.y + 1.2, P.pos.z), 6, 2);
+  P.hp -= d; P.lastHit = 0; G.hurt = 1; G.shake = .32; sfx('hurt'); P.kb = d > 20 ? 6 : 3; P.kd = dir; sparks(V(P.pos.x, P.pos.y + 1.2, P.pos.z), 6, 2);
   if (P.hp <= 0) { P.hp = 0; P.dead = true; P.state = 'dead'; hero.an.once('death-b', 1, 0, .98, .1, true); hitStop(.9, .25); G.onDeath?.(); return; }
   if (P.state != 'heavy' || d > 20) { P.state = 'stun'; P.tm = 0; P.inv = .35; hero.an.once(d > 20 ? 'hit-knockback' : 'hit-chest', 1, 0, .95, .06); P.stun = d > 20 ? .65 : .34; }
 }
@@ -109,6 +109,7 @@ function boom() { const y = height(P.pos.x, P.pos.z); sfx('slam'); G.shake = .7;
 function player(dt) {
   const an = hero.an, il = Math.min(1, Math.hypot(input.x, input.y)), dir = C.yaw + Math.atan2(-input.x, -input.y); let mx = 0, mz = 0, w = { [P.armed ? 'idle-sword' : 'idle-hurt']: 1 }, rate = {}; const free = !G.lock && !P.dead;
   P.tm += dt; P.inv -= dt; P.lastHit += dt; P.counter = (P.counter || 0) - dt; P.blockT += dt; if (P.state != 'block' && P.state != 'roll') P.st = Math.min(100, P.st + dt * (P.state == 'free' ? 26 : 9));
+  if (!G.E.length && P.lastHit > 4 && !P.dead) P.hp = Math.min(100, P.hp + dt * 7);
   if (P.kb > .05) { mx += P.kd.x * P.kb; mz += P.kd.z * P.kb; P.kb *= Math.exp(-7 * dt); }
   const can = free && (P.state == 'free' || P.state == 'block'), chain = free && P.state == 'atk' && P.done && an.prog > P.at.h + .12;
   if (can || chain) {
@@ -135,7 +136,7 @@ function camera(dt) {
     C.yaw -= input.cx; C.pitch = clamp(C.pitch + input.cy, -.28, .85); const idle = performance.now() - input.look > 900; const foe = !G.lock && target(9, C.yaw);
     if (idle && foe && !P.dead) { C.yaw += angDiff(C.yaw, Math.atan2(foe.pos.x - P.pos.x, foe.pos.z - P.pos.z)) * (1 - Math.exp(-1.7 * dt)); C.pitch = damp(C.pitch, .24, 1.5, dt); } else if (idle && P.speed > 1 && P.state == 'free' && input.touch) { const a = angDiff(C.yaw, P.yaw); if (Math.abs(a) < 2.3) C.yaw += a * (1 - Math.exp(-1.1 * dt)); C.pitch = damp(C.pitch, .17, .8, dt); }
     const boss = G.E.some(e => e.t.boss), want = (cam.aspect < 1 ? 4.5 : 3.7) + (foe ? .5 : 0) + (boss ? .8 : 0); const s = V(Math.cos(C.yaw), 0, -Math.sin(C.yaw)), t = V(P.pos.x, P.pos.y + 1.5, P.pos.z).addScaledVector(s, cam.aspect < 1 ? -.18 : -.42), b = V(-Math.sin(C.yaw) * Math.cos(C.pitch), Math.sin(C.pitch), -Math.cos(C.yaw) * Math.cos(C.pitch)); let d = want;
-    for (let q = .5; q <= want; q += .25) { const x = t.x + b.x * q, y = t.y + b.y * q, z = t.z + b.z * q; let hit = y < height(x, z) + .22; near(x, z, c => { if (c.r > .45 && Math.hypot(x - c.x, z - c.z) < c.r + .12 && y < height(c.x, c.z) + Math.max(2.4, c.r * 1.5)) hit = true; }); if (hit) { d = Math.max(.7, q - .3); break; } }
+    for (let q = .5; q <= want; q += .25) { const x = t.x + b.x * q, y = t.y + b.y * q, z = t.z + b.z * q; let hit = y < height(x, z) + .22; near(x, z, c => { if (c.r > .45 && Math.hypot(x - c.x, z - c.z) < c.r + .12 && y < height(c.x, c.z) + (c.h || Math.max(2.4, c.r * 1.5))) hit = true; }); if (hit) { d = Math.max(.7, q - .3); break; } }
     C.dist = d < C.dist ? damp(C.dist, d, 18, dt) : damp(C.dist, d, 2.6, dt); const p = t.clone().addScaledVector(b, C.dist); C.pos.lerp(p, G.snap ? 1 : 1 - Math.exp(-22 * dt)); G.snap = false; p.copy(C.pos); p.y = Math.max(p.y, height(p.x, p.z) + .2); C.look.copy(t).addScaledVector(b, -4); cam.position.copy(p); cam.lookAt(C.look);
   } input.cx = input.cy = 0; G.shake = Math.max(0, G.shake - dt * 1.3); if (G.shake > 0) { const a = G.shake ** 1.5 * .16, t = time.value * 38; cam.position.x += Math.sin(t) * a; cam.position.y += Math.sin(t * 1.3 + 2) * a; cam.rotation.z += Math.sin(t * .9) * a * .15; } cam.updateMatrixWorld();
 }
@@ -166,7 +167,7 @@ function loop(t) { requestAnimationFrame(loop); const r = Math.min(.05, (t - las
 // ---------- story
 let run = 0; class Stop extends Error { } const until = (f, id = run) => new Promise((r, j) => { const c = () => { if (id != run) return j(new Stop()); if (!G.paused && f()) r(); else setTimeout(c, 60); }; c(); }); const wait = s => { const t = time.value; return until(() => time.value > t + s); };
 const say = async (l, o) => { const id = run; G.lock = true; ui.hud(false); const r = await ui.say(l, o); if (id != run) throw new Stop(); G.lock = false; ui.hud(true); return r; };
-const goal = (a, b, p) => { ui.goal(a, b); G.goalPos = p || null; }, clear = () => until(() => !G.E.some(e => !e.dead)), dist = p => Math.hypot(P.pos.x - p.x, P.pos.z - p.z), use = async (p, r, t) => { G.tick = () => ui.use(dist(p) < r && !G.lock ? t : null); await until(() => dist(p) < r && take('use')); G.tick = null; ui.use(null); };
+const goal = (a, b, p, more) => { ui.goal(a, b); G.goalPos = p || null; G.more = more || (p ? 'עקוב אחרי המעוין המוזהב. המספר שלידו הוא המרחק במטרים.' : 'הישאר בתנועה, חסום ממש לפני הפגיעה, ותן מכת נגד.'); }, clear = () => until(() => !G.E.some(e => !e.dead)), dist = p => Math.hypot(P.pos.x - p.x, P.pos.z - p.z), use = async (p, r, t) => { G.tick = () => ui.use(dist(p) < r && !G.lock ? t : null); await until(() => dist(p) < r && take('use')); G.tick = null; ui.use(null); };
 function ring(c, n, r) { const o = [], a0 = Math.random() * 6; for (let i = 0; i < n; i++) for (let k = 0; k < 12; k++) { const a = a0 + i / n * 6.28 + k * .4, x = c.x + Math.sin(a) * r, z = c.z + Math.cos(a) * r; let ok = height(x, z) > .3 && slope(x, z) < .6; near(x, z, q => { if (Math.hypot(x - q.x, z - q.z) < q.r + .6) ok = false; }); if (ok) { o.push([x, z]); break; } } return o; }
 const wave = (c, l, r = 6) => { const s = ring(c, l.length, r); l.forEach((t, i) => { const p = s[i] || [c.x + i, c.z + r]; setTimeout(() => { if (!P.dead) spawn(t.replace('*', ''), p[0], p[1], { pal: t.includes('*') }); }, i * 350); }); return wait(.35 * l.length + .6); };
 function reset(x, z, yaw) { clearE(); Object.assign(P, { hp: 100, st: 100, dead: false, state: 'free', kb: 0, inv: 0, speed: 0 }); P.pos.set(x, height(x, z), z); P.yaw = C.yaw = yaw; C.pitch = .16; hero.an.one = null; hero.cloak.reset = hero.skirt.reset = true; G.snap = true; C.cine = null; G.tick = null; ui.use(null); ui.tip(null); G.ts = 1; G.hurt = 0; }
@@ -197,7 +198,7 @@ async function chapter2(fresh) {
   goal('הכפר השרוף', 'חזור אל תיאונואה', { x: 1.9, z: 13 }); pri.face = true; pri.an.base({ 'idle-talking': 1 }); G.palHp = null; await use(pri.root.position, 2.8, 'דבר'); P.yaw = Math.atan2(pri.root.position.x - P.pos.x, pri.root.position.z - P.pos.z); talkCam();
   await say([[TH, 'שומר הסף כרע לפניך לפני שנשרף. ראית?'], [ME, 'ראיתי. שומרים כורעים רק בפני אדוניהם.'], [TH, 'אז תשמע את האמת, גם אם לא תסלח לי. מי שפתח את השער לבש את הגלימה שלך.'], [TH, 'לך למקדש. אתנה שומרת שם על מה שנשאר מהשם שלך.']]); C.cine = null; G.snap = true; store.set('cp', 2); await chapterEnd();
 }
-async function chapterEnd() { goal('המקדש', 'עלה אל מקדש אתנה', { x: 0, z: -56 }); await until(() => P.pos.z < -53); G.lock = true; ui.hud(false); let a = 0; C.cine = dt => { a += dt; C.pos.set(P.pos.x - 2 + a * .15, P.pos.y + 1.2 + a * .35, P.pos.z + 4.5 + a * .3); C.look.set(0, 23, -74); }; await wait(2.5); await say([[NAR, 'דלתות הארד סגורות. מאחוריהן, שלוש להבות מחכות למי שיזכור איך להדליק אותן.']]); C.cine = null; G.snap = true; ui.banner('סוף הפרק הראשון', 'המשך יבוא: מקדש אתנה', 6000); goal('האי החרב', 'האי פתוח לשיטוט'); }
+async function chapterEnd() { goal('המקדש', 'עלה אל מקדש אתנה', { x: 0, z: -56 }); await until(() => P.pos.z < -53); G.lock = true; ui.hud(false); let a = 0; C.cine = dt => { a += dt; C.pos.set(P.pos.x - 2 + a * .15, P.pos.y + 1.2 + a * .35, P.pos.z + 4.5 + a * .3); C.look.set(0, 23, -74); }; await wait(2.5); await say([[NAR, 'דלתות הארד סגורות. מאחוריהן, שלוש להבות מחכות למי שיזכור איך להדליק אותן.']]); C.cine = null; G.snap = true; ui.banner('סוף הפרק הראשון', 'המשך יבוא: מקדש אתנה', 6000); goal('סוף הפרק הראשון', 'השלמת את כל המשימות', null, 'המשימה בתוך המקדש עוד לא נבנתה, ולכן הדלתות סגורות. בינתיים אפשר להסתובב באי, או להתחיל מחדש ממסך ההשהיה.'); }
 function talkCam() { const p = pri.root.position, m = V().addVectors(P.pos, p).multiplyScalar(.5), d = V().subVectors(p, P.pos).setY(0).normalize(), s = V(-d.z, 0, d.x); C.cine = () => { C.pos.set(P.pos.x - d.x * 1.0 + s.x * .85, P.pos.y + 1.75, P.pos.z - d.z * 1.0 + s.z * .85); C.look.set(p.x, p.y + 1.35, p.z); }; return C.cine; }
 async function play(cp) {
   run++; const d = $('#dlg'); d.hidden = true; G.mode = 'play'; G.paused = false; $('#menu').hidden = true; G.fade = 1; C.cine = null; G.goalPos = null; snd.setTense(false); $('#ban').style.opacity = 0;
@@ -205,9 +206,10 @@ async function play(cp) {
 }
 G.play = play;
 function menu(first) { G.paused = true; $('#menu').hidden = false; ui.hud(false); if (document.pointerLockElement) document.exitPointerLock(); const cp = +store.get('cp') || 0; $('#mGo').textContent = first ? 'התחל' : 'חזור למשחק'; $('#mCo').hidden = first ? !cp : false; $('#mCo').textContent = first ? 'המשך מהשמירה' : 'התחל מחדש'; $('#how').textContent = KEY('הכי נוח לשחק כשהטלפון לרוחב.', 'WASD תנועה, עכבר מצלמה, J או לחיצה למכה, Q מכבה, Shift חסימה, רווח גלגול, F אש'.replace('מכבה', 'מכה כבדה')); if (!first) snd.suspend(true); }
-const pauseT = () => { if (G.mode != 'play') return; if (G.paused) back(); else menu(false); }, back = () => { $('#menu').hidden = true; G.paused = false; ui.hud(!G.lock); snd.suspend(false); };
+const help = () => { if (G.mode != 'play' || G.paused) return; G.paused = true; ui.hud(false); if (document.pointerLockElement) document.exitPointerLock(); snd.suspend(true); ui.help(G.more, P); };
+const pauseT = () => { if (G.mode != 'play') return; if (G.paused) back(); else menu(false); }, back = () => { $('#menu').hidden = $('#help').hidden = true; G.paused = false; ui.hud(!G.lock); snd.suspend(false); };
 function hooks() {
-  initInput($('#cv'), pauseT); $('#pause').onclick = pauseT; const full = () => { try { document.documentElement.requestFullscreen?.()?.then(() => screen.orientation?.lock?.('landscape').catch(() => { })).catch(() => { }); } catch { } };
+  initInput($('#cv'), pauseT); $('#pause').onclick = pauseT; $('#ask').onclick = $('#goal').onclick = help; $('#hX').onclick = back; addEventListener('keydown', e => { if (e.code == 'KeyH' && !e.repeat) $('#help').hidden ? help() : back(); }); const full = () => { try { document.documentElement.requestFullscreen?.()?.then(() => screen.orientation?.lock?.('landscape').catch(() => { })).catch(() => { }); } catch { } };
   $('#mGo').onclick = () => { snd.start(); if (G.mode == 'play') return back(); if (input.touch) full(); store.set('cp', 0); play(0); }; $('#mCo').onclick = () => { snd.start(); if (G.mode == 'play') { store.set('cp', 0); play(0); } else { if (input.touch) full(); play(+store.get('cp') || 0); } };
   document.querySelectorAll('#mQ [data-q]').forEach(b => { b.classList.toggle('on', b.dataset.q == qn); b.onclick = () => { if (b.dataset.q == qn) return; store.set('q', b.dataset.q); location.reload(); }; }); const s = $('#mS'), up = () => { s.textContent = snd.isOn() ? 'צליל פועל' : 'צליל כבוי'; }; snd.setOn(store.get('snd') != '0'); up(); s.onclick = () => { snd.setOn(!snd.isOn()); store.set('snd', snd.isOn() ? 1 : 0); up(); };
   addEventListener('visibilitychange', () => { if (document.hidden && G.mode == 'play' && !G.paused) menu(false); });

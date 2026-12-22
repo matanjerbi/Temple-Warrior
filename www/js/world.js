@@ -27,12 +27,16 @@ function rawH(x, z) {
   return h;
 }
 for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) H[j * (N + 1) + i] = rawH(i - N / 2, j - N / 2);
-export function height(x, z) {
+// Walkable man-made floors, filled in at the end of buildWorld (terrain building needs the bare ground).
+const floors = [];
+export function floorAt(x, z) { let y = -1e9; for (const f of floors) if (Math.abs(x - f.x) < f.w && Math.abs(z - f.z) < f.d && f.y > y) y = f.y; return y; }
+export const height = (x, z) => floors.length ? Math.max(ground(x, z), floorAt(x, z)) : ground(x, z);
+function ground(x, z) {
   x = clamp(x + N / 2, 0, N - .001); z = clamp(z + N / 2, 0, N - .001); const i = x | 0, j = z | 0, u = x - i, v = z - j, k = j * (N + 1) + i;
   return lerp(lerp(H[k], H[k + 1], u), lerp(H[k + N + 1], H[k + N + 2], u), v);
 }
 export const slope = (x, z) => Math.hypot(height(x + .6, z) - height(x - .6, z), height(x, z + .6) - height(x, z - .6)) / 1.2;
-const put = (x, z, r) => colliders.push({ x, z, r });
+const put = (x, z, r, h) => colliders.push({ x, z, r, h });
 
 export function buildSky(renderer, scene) {
   const rt = new T.WebGLRenderTarget(2048, 1024, { type: T.HalfFloatType, depthBuffer: false });
@@ -194,7 +198,7 @@ export function buildWorld(scene, skyTex, Q) {
   // temple
   const ty = 18, tz = TEMPLE.z, tc = []; const W2 = 9, D2 = 13;
   for (let s = 0; s < 4; s++) mesh(slab(W2 * 2 + 5.6 - s * 1.0, .42, D2 * 2 + 5.6 - s * 1.0), ashlar, 0, ty - .1 + s * .4, tz);
-  const fl = ty + 1.31; const colAt = (x, z, b) => { (b ? (b == 1 ? cb : cc) : tc).push({ x, z, y: fl, s: 1.25, ry: R() * 6 }); put(x, z, .85); };
+  const fl = ty + 1.31; const colAt = (x, z, b) => { (b ? (b == 1 ? cb : cc) : tc).push({ x, z, y: fl, s: 1.25, ry: R() * 6 }); put(x, z, .85, 8); };
   for (let i = 0; i < 6; i++) { colAt(-W2 + i * W2 * .4, tz + D2, 0); colAt(-W2 + i * W2 * .4, tz - D2, i % 3 == 1 ? 1 : 0); }
   for (let i = 1; i < 8; i++) { colAt(-W2, tz - D2 + i * D2 * .25, i == 5 ? 2 : 0); colAt(W2, tz - D2 + i * D2 * .25, i == 3 ? 1 : i == 4 ? 2 : 0); }
   const top = fl + 1.25 * (5.6 + .62 * 1.13); mesh(slab(W2 * 2 + 2.2, 1.1, 1.7), marble, 0, top + .5, tz + D2); mesh(slab(W2 * 2 + 2.6, .35, 2.1), marble, 0, top + 1.2, tz + D2); mesh(slab(1.7, 1.1, D2 * 2), marble, -W2, top + .5, tz); mesh(slab(1.7, 1.1, D2 * .9), marble, W2, top + .5, tz + D2 * .55);
@@ -202,7 +206,7 @@ export function buildWorld(scene, skyTex, Q) {
   mesh(slab(12, 7.6, .9), ashlar, 0, fl + 3.8, tz - 6); mesh(slab(.9, 7.6, 14), ashlar, -5.8, fl + 3.8, tz + 1); mesh(slab(.9, 7.6, 14), ashlar, 5.8, fl + 3.8, tz + 1);
   mesh(slab(4.2, 7.6, .9), ashlar, -3.9, fl + 3.8, tz + 8); mesh(slab(4.2, 7.6, .9), ashlar, 3.9, fl + 3.8, tz + 8); mesh(slab(3.6, 1.8, .9), ashlar, 0, fl + 6.7, tz + 8);
   mesh(slab(3.6, 5.9, .4), new T.MeshStandardMaterial({ color: 0x3a2412, metalness: .85, roughness: .5 }), 0, fl + 2.95, tz + 7.9);
-  for (let i = -6; i <= 6; i++) { put(i, tz + 8, .7); } for (let i = -6; i < 8; i++) { put(-6, tz + i, .8); put(6, tz + i, .8); }
+  for (let i = -6; i <= 6; i++) { put(i, tz + 8, .7, 8); put(i, tz - 6, .7, 8); } for (let i = -6; i < 8; i++) { put(-6, tz + i, .8, 8); put(6, tz + i, .8, 8); }
   inst(column(5.6, .62, 0, 1), marble, tc); if (ca.length) inst(column(5.6, .62, 0, 3), marble, ca); inst(column(5.6, .62, .55, 4), marble, cb); inst(column(5.6, .62, .27, 9), marble, cc); inst(column(1.5, .55, .93, 5), marble, drums);
   // altar
   mesh(slab(2.4, .3, 1.5), ashlar, SHRINE.x, 3.02, SHRINE.z); mesh(slab(1.8, .75, 1), marble, SHRINE.x, 3.5, SHRINE.z); put(SHRINE.x, SHRINE.z, 1.05);
@@ -249,6 +253,8 @@ export function buildWorld(scene, skyTex, Q) {
     const m = new T.MeshStandardMaterial({ map: lt, alphaTest: .4, side: T.DoubleSide, roughness: .9 }); m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal=normalize(vNormal);'); };
     const l = spot(26, 5.5, (x, z) => z < 45); for (const s of [-1, 1]) for (let i = 0; i < 4; i++) { l.push({ x: s * 8.5, z: -30 - i * 6.5, s: 1 + R() * .3, ry: R() * 6 }); put(s * 8.5, -30 - i * 6.5, .5); } inst(mergeGeometries(gs), m, l);
   }
+  for (let s = 0; s < 4; s++) floors.push({ x: 0, z: tz, w: W2 + 2.8 - s * .5, d: D2 + 2.8 - s * .5, y: ty + .11 + s * .4 });
+  floors.push({ x: SHRINE.x, z: SHRINE.z, w: 1.2, d: .75, y: 3.17 });
   return { hTex, marble, ashlar, rockM, mesh };
 }
 export const grassPush = { value: new T.Vector3() };
